@@ -47,8 +47,13 @@ it, and the parity tests must pass before a change lands.
   repeatability checks, `/metrics` cache counters, in-flight and event-loop diagnostics.
 - **Failure reasons** for transport errors name the Swift error type (`URLError`) where
   upstream names the aiohttp exception. `http_<status>` and `timeout` are the same.
-- **The served model ID** is used as given; upstream's served-ID resolution comes with the
-  health check.
+- **Streaming errors.** An explicit SSE error marks the request as failed and excludes any
+  partial output from the latency and throughput samples. The runner records `stream_error`
+  without storing the server's error text.
+- **JSON response limits.** The model listing and non-streamed completions accept up to 1 MiB
+  of response data. The Golden Set parser accepts up to 128 nested objects and arrays, including
+  in model replies and serialized tool arguments. Limits and malformed completion envelopes
+  are harness errors. Null message content is valid for tool calls.
 - **`python_exec` cases** are an error: the port never runs generated code. Pico never ran them.
 - **Scoring details** (the human-readable `details` text) are written by the port; statuses
   and the run verdict are what the parity tests pin.
@@ -58,7 +63,7 @@ it, and the parity tests must pass before a change lands.
 - **JSON object keys** compare with Swift's string equality (canonical equivalence), values
   with Python's `==` (code points). A lone `\uD800`-style surrogate, which Python keeps,
   becomes U+FFFD.
-- **The health check always names its model** (gBench's `--served-model-id`, as Pico passes it):
+- **Both profiles always name their model** (gBench's `--served-model-id`, as Pico passes it):
   the endpoint must list it, or the run is a harness error; an unreadable listing falls back
   to the given ID. Upstream's candidate matching for runs without that flag isn't ported.
 - **The leak check takes a loaded tokenizer.** Upstream loads it by repository or folder name;

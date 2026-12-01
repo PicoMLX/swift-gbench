@@ -15,6 +15,12 @@ struct Endpoint: Sendable {
         let status: Int
     }
 
+    struct ResponseTooLarge: LocalizedError {
+        var errorDescription: String? { "The endpoint's JSON response exceeded 1 MiB." }
+    }
+
+    static let maximumJSONResponseBytes = 1024 * 1024
+
     /// The base URL ending in `/v1`.
     let base: String
     let apiKey: String?
@@ -49,11 +55,13 @@ struct Endpoint: Sendable {
 
     /// `GET /v1/models`: the entries that have an ID.
     func servedModels(session: URLSession, timeout: TimeInterval = 5) async throws -> [ServedModel] {
-        let (data, response) = try await session.data(for: request("/models", timeout: timeout))
+        let (bytes, response) = try await session.bytes(for: request("/models", timeout: timeout))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
+            bytes.task.cancel()
             throw HTTPStatusError(status: status)
         }
+        let data = try await Self.boundedData(from: bytes, response: response)
         let entries = (try JSONSerialization.jsonObject(with: data) as? [String: Any])?["data"] as? [Any] ?? []
         return entries.compactMap { entry in
             guard let entry = entry as? [String: Any], let id = entry["id"], "\(id)" != "" else {
@@ -61,5 +69,26 @@ struct Endpoint: Sendable {
             }
             return ServedModel(id: "\(id)", ownedBy: entry["owned_by"].map { "\($0)" })
         }
+    }
+
+    /// Bounds the received body even when the server omits Content-Length.
+    static func boundedData(from bytes: URLSession.AsyncBytes, response: URLResponse) async throws -> Data {
+        guard response.expectedContentLength <= Int64(maximumJSONResponseBytes) else {
+            bytes.task.cancel()
+            throw ResponseTooLarge()
+        }
+        var data = Data()
+        if response.expectedContentLength > 0 {
+            data.reserveCapacity(Int(response.expectedContentLength))
+        }
+        for try await byte in bytes {
+            guard data.count < maximumJSONResponseBytes else {
+                bytes.task.cancel()
+                throw ResponseTooLarge()
+            }
+            data.append(byte)
+        }
+        try Task.checkCancellation()
+        return data
     }
 }

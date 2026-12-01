@@ -16,6 +16,7 @@ public enum GoldenStatus: String, Sendable, Codable {
 public struct ToolCall: Sendable {
     public let name: JSONValue
     public let arguments: [String: JSONValue]
+    let exceedsJSONNestingLimit: Bool
 
     /// `message.tool_calls` as it arrives on the wire.
     public static func parse(_ raw: JSONValue?) -> [ToolCall] {
@@ -25,18 +26,23 @@ public struct ToolCall: Sendable {
             }
             let function = call["function"]?.object ?? [:]
             var arguments = function["arguments"] ?? .object([:])
+            var exceedsJSONNestingLimit = false
             if case let .string(text) = arguments {
                 if ChatTemplateTokens.pythonStrip(text).isEmpty {
                     arguments = .object([:])
-                } else if let decoded = try? JSONValue.parse(text) {
-                    arguments = decoded
                 } else {
-                    arguments = .object(["__unparsed__": .string(text)])
+                    do {
+                        arguments = try JSONValue.parse(text)
+                    } catch {
+                        exceedsJSONNestingLimit = error is JSONValue.NestingLimitError
+                        arguments = .object(["__unparsed__": .string(text)])
+                    }
                 }
             }
             return ToolCall(
                 name: function["name"] ?? .string(""),
-                arguments: arguments.object ?? ["__unparsed__": arguments]
+                arguments: arguments.object ?? ["__unparsed__": arguments],
+                exceedsJSONNestingLimit: exceedsJSONNestingLimit
             )
         }
     }
@@ -78,7 +84,9 @@ public enum GoldenScoring {
         let forbidTemplate = task.forbidsChatTemplateTokens
 
         var (status, details): (GoldenStatus, String)
-        if forbidTemplate, templateTokens?.isEmpty ?? true {
+        if toolCalls.contains(where: \.exceedsJSONNestingLimit) {
+            (status, details) = (.error, "Tool-call arguments exceed the supported JSON nesting limit.")
+        } else if forbidTemplate, templateTokens?.isEmpty ?? true {
             (status, details) = (.error, "Case '\(task.id)' forbids the served model's chat-template tokens, but none were derived from its tokenizer, so its leak check cannot run. This is a harness error, not a verdict on the model.")
         } else {
             switch matchType {
@@ -159,10 +167,14 @@ public enum GoldenScoring {
         guard let want = try? JSONValue.parse(canonical) else {
             return (.error, "canonical_answer is not valid JSON")
         }
-        guard let got = lastJSONValue(in: text) else {
-            return (.failed, "Response contained no parseable JSON value")
+        do {
+            guard let got = try lastJSONValue(in: text) else {
+                return (.failed, "Response contained no parseable JSON value")
+            }
+            return got.pythonEquals(want) ? (.passed, "JSON matches canonical: \(canonical)") : (.failed, "JSON mismatch")
+        } catch {
+            return (.error, "Response JSON exceeds the supported nesting limit.")
         }
-        return got.pythonEquals(want) ? (.passed, "JSON matches canonical: \(canonical)") : (.failed, "JSON mismatch")
     }
 
     private static func matchContainsAll(_ golden: JSONValue, _ text: String) -> (GoldenStatus, String) {
@@ -279,7 +291,7 @@ public enum GoldenScoring {
 
     /// `_extract_json_value`: the last top-level JSON object or array in the text. A value that
     /// decodes is skipped whole, so nested values never count on their own.
-    static func lastJSONValue(in text: String) -> JSONValue? {
+    static func lastJSONValue(in text: String) throws(JSONValue.NestingLimitError) -> JSONValue? {
         let scalars = Array(text.unicodeScalars)
         var found: JSONValue?
         var index = 0
@@ -288,10 +300,13 @@ public enum GoldenScoring {
                 index += 1
                 continue
             }
-            if let (value, end) = try? JSONValue.rawDecode(scalars, at: index) {
+            do {
+                let (value, end) = try JSONValue.rawDecode(scalars, at: index)
                 found = value
                 index = end
-            } else {
+            } catch let error as JSONValue.NestingLimitError {
+                throw error
+            } catch {
                 index += 1
             }
         }

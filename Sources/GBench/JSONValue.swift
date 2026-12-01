@@ -21,6 +21,10 @@ public indirect enum JSONValue: Sendable {
     case object([String: JSONValue])
 
     struct ParseError: Error {}
+    struct NestingLimitError: Error {}
+
+    // Bound recursive parsing of model replies in the host process.
+    static let maximumNestingDepth = 128
 
     /// `json.loads`: one value, optionally surrounded by JSON whitespace.
     public static func parse(_ text: String) throws -> JSONValue {
@@ -185,13 +189,17 @@ public indirect enum JSONValue: Sendable {
             }
         }
 
-        mutating func value() throws -> JSONValue {
+        mutating func value(at depth: Int = 0) throws -> JSONValue {
             guard index < scalars.count else {
                 throw ParseError()
             }
-            switch scalars[index] {
-            case "{": return try object()
-            case "[": return try array()
+            let scalar = scalars[index]
+            if depth >= JSONValue.maximumNestingDepth, scalar == "{" || scalar == "[" {
+                throw NestingLimitError()
+            }
+            switch scalar {
+            case "{": return try object(depth: depth + 1)
+            case "[": return try array(depth: depth + 1)
             case "\"": return .string(try string())
             case "n": try literal("null"); return .null
             case "t": try literal("true"); return .bool(true)
@@ -215,7 +223,7 @@ public indirect enum JSONValue: Sendable {
             index += word.unicodeScalars.count
         }
 
-        private mutating func object() throws -> JSONValue {
+        private mutating func object(depth: Int) throws -> JSONValue {
             index += 1
             var object: [String: JSONValue] = [:]
             skipWhitespace()
@@ -234,7 +242,7 @@ public indirect enum JSONValue: Sendable {
                 }
                 index += 1
                 skipWhitespace()
-                object[key] = try value()
+                object[key] = try value(at: depth)
                 skipWhitespace()
                 guard index < scalars.count else {
                     throw ParseError()
@@ -251,7 +259,7 @@ public indirect enum JSONValue: Sendable {
             }
         }
 
-        private mutating func array() throws -> JSONValue {
+        private mutating func array(depth: Int) throws -> JSONValue {
             index += 1
             var array: [JSONValue] = []
             skipWhitespace()
@@ -260,7 +268,7 @@ public indirect enum JSONValue: Sendable {
                 return .array(array)
             }
             while true {
-                array.append(try value())
+                array.append(try value(at: depth))
                 skipWhitespace()
                 guard index < scalars.count else {
                     throw ParseError()

@@ -91,11 +91,15 @@ struct SpeedIteration: Equatable, Sendable {
 }
 
 public enum SpeedTestError: Error, Equatable, Sendable, CustomStringConvertible {
-    /// No measured request produced a first token.
+    /// A readable model listing omitted the requested ID.
+    case modelNotServed(String)
+    /// No successful measured request produced a first token.
     case noUsableSamples(completed: Int, empty: Int, failed: Int)
 
     public var description: String {
         switch self {
+        case let .modelNotServed(modelID):
+            return "The endpoint does not list the requested model '\(modelID)'."
         case let .noUsableSamples(completed, empty, failed):
             let why = empty > 0 && failed == 0
                 ? "all requests returned EMPTY (0-token) completions"
