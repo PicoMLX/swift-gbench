@@ -14,6 +14,11 @@ it, and the parity tests must pass before a change lands.
 | `gbench/runners/golden.py`: `_chat_template_texts` | `BenchmarkTokenizer.swift` (`chatTemplates`) | `d3e4283` |
 | `gbench/runners/perf_payload.py`: `PayloadFactory.nonce`, `PayloadFactory.filler_prompt` | `SpeedPrompt.swift` | `d3e4283` |
 | `gbench/runners/serving.py`: `PASSAGE`, `_text_prompt_parts` | `SpeedPrompt.swift` | `d3e4283` |
+| `gbench/runners/serving.py`: the remote text path of `_run_text_serving_benchmark`, `_run_benchmark_async`, `_extra_body`, `no_think_fields`, `NOTHINK_SYSTEM` | `SpeedTest.swift` | `d3e4283` |
+| `gbench/runners/serving.py`: `_extract_raw_samples`, `_aggregate_serving_results` (the fields listed in `SpeedResult`) | `SpeedResult.swift` | `d3e4283` |
+| `gbench/analysis/perf_method.py`: `per_token_tpot_ms` | `SpeedResult.swift` | `d3e4283` |
+| `gbench/analysis/statistics.py`: `summarize_latency_metric` (mean, p50, p99) | `SpeedResult.swift`, `Statistics.swift` | `d3e4283` |
+| `gbench/utils/endpoint.py`: `normalize_endpoint`, `list_served_models`; `endpoint_auth_headers` | `Endpoint.swift` | `d3e4283` |
 | transformers `AutoTokenizer`: `all_special_tokens`, `get_added_vocab`, chat template loading | `BenchmarkTokenizer.swift` | 5.15.1 |
 | transformers tokenizer class defaults and model-type mapping | `TokenizerClassDefaults.swift` (generated) | 5.15.1 |
 
@@ -29,11 +34,25 @@ it, and the parity tests must pass before a change lands.
   instead, following transformers 5.15.1, including the per-class default special tokens
   (for example `GemmaTokenizer`'s `<mask>`). Tokenizers that need remote code are not
   supported.
+- **Speed requests run one at a time.** Upstream gathers them under a semaphore of the batch
+  size, which is 1 for Pico's profile; the port has no concurrency setting.
+- **Speed result fields.** The port reports what a speed report needs: request counts and
+  failure reasons, mean/p50/p99 of TTFT, TPOT and end-to-end latency, `tpot_kind`, output
+  throughput, `ignore_eos_observed`, and the realized input and output lengths. Not ported:
+  bootstrap confidence intervals, tail-validity flags, p95 and p99.9, ITL summaries, CV and
+  repeatability checks, `/metrics` cache counters, in-flight and event-loop diagnostics.
+- **Failure reasons** for transport errors name the Swift error type (`URLError`) where
+  upstream names the aiohttp exception. `http_<status>` and `timeout` are the same.
+- **The served model ID** is used as given; upstream's served-ID resolution comes with the
+  health check.
 - **Not ported:** `random_token_prompt` and `decode_to_target_len` (only used against a local
   vLLM server), multimodal payloads, and `template_literal_delimiters` (only used when gBench
   launches the server with its own `--chat-template`).
 
 ## Kept as upstream does it
+
+- Stream lines split on `\n` only, as aiohttp splits them, not on every Unicode line separator.
+- numpy's percentile interpolation, including its two-sided formula; `int(np.median)` truncation.
 
 - Serving prompts are not always exactly the planned length. When eight budget corrections
   don't settle, upstream sends the last attempt: some Llama 3 and Qwen 3 prompts are 511 or 513

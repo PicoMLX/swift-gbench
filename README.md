@@ -14,7 +14,7 @@ every deliberate difference.
 | Part | State |
 | --- | --- |
 | Tokenizer loading, chat-template leak tokens, serving prompts | Ported, with parity tests |
-| Serving-speed runner (streaming client, metrics, statistics) | Not yet |
+| Serving-speed runner (streaming client, metrics, statistics) | Ported, with parity tests |
 | Golden Set tasks and scorers | Not yet |
 | Golden Set health-check runner | Not yet |
 
