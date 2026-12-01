@@ -16,7 +16,25 @@ every deliberate difference.
 | Tokenizer loading, chat-template leak tokens, serving prompts | Ported, with parity tests |
 | Serving-speed runner (streaming client, metrics, statistics) | Ported, with parity tests |
 | Golden Set tasks and scorers | Ported, with parity tests |
-| Golden Set health-check runner | Not yet |
+| Golden Set health-check runner | Ported, with parity tests |
+
+## Usage
+
+```swift
+import GBench
+
+let tokenizer = try await BenchmarkTokenizer.load(folder: tokenizerFolder)
+
+// Golden Set health check: 13 text cases, scored like gBench.
+let health = try await HealthCheck(endpoint: URL(string: "http://127.0.0.1:8080/v1")!, apiKey: key,
+                                   modelID: "my-model", tasks: GoldenTask.bundled(), tokenizer: tokenizer).run()
+print(health.status, health.accuracyPercent ?? 0)
+
+// Serving speed: 2 warmup requests, then 12 measured, 512 tokens in and 256 out.
+let speed = try await SpeedTest(endpoint: URL(string: "http://127.0.0.1:8080/v1")!, apiKey: key,
+                                modelID: "my-model", tokenizer: tokenizer).run()
+print(speed.ttft.p50, speed.tpot?.p50 ?? 0)
+```
 
 ## Requirements
 
@@ -54,6 +72,10 @@ HF_HUB_DISABLE_XET=1 <python> -I Tools/record_fixtures.py
 
 ```bash
 <python> -I Tools/record_golden_fixtures.py
+```
+
+```bash
+HF_HUB_DISABLE_XET=1 <python> -I Tools/record_health_check_fixtures.py
 ```
 
 The last one also downloads the Golden Set tasks into `Sources/GBench/Resources/GoldenSet`.
