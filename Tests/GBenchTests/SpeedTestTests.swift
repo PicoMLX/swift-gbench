@@ -126,6 +126,31 @@ struct SpeedTestTests {
         #expect(SpeedTest.failureReason(URLError(.timedOut)) == "timeout")
     }
 
+    @Test("A stream error fails the request and discards partial samples", arguments: [false, true])
+    func streamError(afterContent: Bool) async throws {
+        let calls = Mutex(0)
+        let server = StubServer { _ in
+            let first = calls.withLock { count in
+                count += 1
+                return count == 1
+            }
+            guard first else { return StubServer.stream(chunks: 2, usage: 2) }
+
+            var pieces: [(Duration, Data)] = []
+            if afterContent {
+                pieces.append((.zero, StubServer.content("partial reply")))
+            }
+            pieces.append((.zero, StubServer.event(["error": ["type": "server_error", "message": "private server detail"]])))
+            return StubServer.Reply(pieces: pieces)
+        }
+        let iteration = try await speedTest(server).runIteration(["a", "b"], extraBody: [:], afterEach: {})
+        #expect(iteration.errorReasons == ["stream_error": 1])
+        #expect(iteration.failed == 1)
+        #expect(iteration.empty == 0)
+        #expect(iteration.completed.count == 1)
+        #expect(iteration.completed.first?.usageTokens == 2)
+    }
+
     @Test("Cancelling mid-stream stops the run with CancellationError")
     func cancellation() async throws {
         let server = StubServer { _ in
@@ -186,10 +211,36 @@ struct SpeedTestTests {
         #expect(chat["skip_special_tokens"] as? Bool == false)
     }
 
+    @Test("A readable model listing must include the exact requested ID", arguments: [["other-model"], ["PICO-MODEL"], []])
+    func modelNotServed(modelIDs: [String]) async throws {
+        let server = StubServer { _ in StubServer.models(modelIDs.map { ["id": $0] }) }
+        let test = try await speedTest(server)
+        await #expect(throws: SpeedTestError.modelNotServed("pico-model")) {
+            try await test.run()
+        }
+        #expect(server.requests.map(\.path) == ["/v1/models"])
+    }
+
+    @Test("An unreadable model listing still uses the requested ID", arguments: [404, 200])
+    func modelListingUnavailable(status: Int) async throws {
+        let server = StubServer { request in
+            request.path.hasSuffix("/models")
+                ? StubServer.Reply(status: status, pieces: [(.zero, Data("Unavailable".utf8))])
+                : StubServer.stream(chunks: 2, usage: 2)
+        }
+        let result = try await speedTest(server).run()
+        let chats = server.requests.filter { $0.path == "/v1/chat/completions" }
+        #expect(chats.count == 14)
+        #expect(chats.allSatisfy { $0.json?["model"] as? String == "pico-model" })
+        #expect(result.completedRequests == 12)
+    }
+
     @Test("A run where every reply is empty has no usable samples")
     func allEmpty() async throws {
         let server = StubServer { request in
-            request.path.hasSuffix("/models") ? StubServer.models([]) : StubServer.stream(chunks: 0, usage: nil)
+            request.path.hasSuffix("/models")
+                ? StubServer.models([["id": "pico-model"]])
+                : StubServer.stream(chunks: 0, usage: nil)
         }
         await #expect(throws: SpeedTestError.noUsableSamples(completed: 0, empty: 12, failed: 0)) {
             try await speedTest(server).run()

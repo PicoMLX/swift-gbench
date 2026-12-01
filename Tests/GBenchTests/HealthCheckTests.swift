@@ -122,6 +122,81 @@ struct HealthCheckTests {
         }
     }
 
+    @Test("Malformed completion envelopes are harness errors", arguments: [
+        #"{"choices":[null]}"#,
+        #"{"choices":[{"message":[]}]}"#,
+        #"{"choices":[{"message":{"content":{"text":"writer"}}}]}"#,
+        #"{"choices":[{"message":{"tool_calls":{}}}]}"#,
+        #"{"choices":[{"message":{"tool_calls":[null]}}]}"#,
+        #"{"choices":[{"message":{"tool_calls":[{"function":[]}]}}]}"#,
+    ])
+    func malformedCompletion(body: String) async throws {
+        let task = try #require(GoldenTask.bundled().first { $0.id == "identify_person" })
+        let server = StubServer { request in
+            request.path.hasSuffix("/models") ? StubServer.models([["id": Self.model]])
+                : StubServer.Reply(pieces: [(.zero, Data(body.utf8))])
+        }
+        let result = try await HealthCheck(endpoint: server.url, apiKey: nil, modelID: Self.model, tasks: [task],
+                                           tokenizer: nil, retryDelay: .milliseconds(1), session: server.session).run()
+        #expect(result.status == .error)
+        #expect(result.accuracyPercent == nil)
+        #expect(result.errorCases == 1)
+        #expect(server.requests.filter { $0.method == "POST" }.count == 1)
+    }
+
+    @Test("Null content preserves tool-call scoring", arguments: [true, false])
+    func nullContentWithToolCall(validArguments: Bool) async throws {
+        let task = try #require(GoldenTask.bundled().first { $0.id == "function_call_single" })
+        let server = StubServer { request in
+            if request.path.hasSuffix("/models") {
+                return StubServer.models([["id": Self.model]])
+            }
+            let arguments = validArguments ? #"{"location":"Zurich, Switzerland"}"# : "unparseable"
+            let reply = ["content": NSNull(), "tool_calls": [["function": ["name": "get_weather", "arguments": arguments]]]] as [String: Any]
+            return .json(["choices": [["message": reply]]])
+        }
+        let result = try await HealthCheck(endpoint: server.url, apiKey: nil, modelID: Self.model, tasks: [task],
+                                           tokenizer: nil, session: server.session).run()
+        #expect(result.status == (validArguments ? .passed : .failed))
+    }
+
+    @Test("An oversized response without Content-Length is rejected without retrying", arguments: [true, false])
+    func oversizedResponse(duringDiscovery: Bool) async throws {
+        let task = try #require(GoldenTask.bundled().first { $0.id == "identify_person" })
+        let server = StubServer { request in
+            let isDiscovery = request.path.hasSuffix("/models")
+            if isDiscovery && !duringDiscovery {
+                return StubServer.models([["id": Self.model]])
+            }
+            let halfLimit = Data(repeating: UInt8(ascii: " "), count: 512 * 1024)
+            return StubServer.Reply(pieces: [(.zero, halfLimit), (.zero, halfLimit), (.zero, Data("{}".utf8))])
+        }
+        let result = try await HealthCheck(endpoint: server.url, apiKey: nil, modelID: Self.model, tasks: [task],
+                                           tokenizer: nil, retryDelay: .milliseconds(1), session: server.session).run()
+        #expect(result.status == .error)
+        #expect(result.accuracyPercent == nil)
+        #expect(result.harnessErrors.first?.contains("1048576 bytes") == true)
+        #expect(server.requests.map(\.method) == (duringDiscovery ? ["GET"] : ["GET", "POST"]))
+    }
+
+    @Test("A response beyond the JSON nesting limit is rejected without retrying")
+    func deeplyNestedResponse() async throws {
+        let task = try #require(GoldenTask.bundled().first { $0.id == "identify_person" })
+        let server = StubServer { request in
+            if request.path.hasSuffix("/models") {
+                return StubServer.models([["id": Self.model]])
+            }
+            let body = String(repeating: "[", count: 129) + "0" + String(repeating: "]", count: 129)
+            return StubServer.Reply(pieces: [(.zero, Data(body.utf8))])
+        }
+        let result = try await HealthCheck(endpoint: server.url, apiKey: nil, modelID: Self.model, tasks: [task],
+                                           tokenizer: nil, retryDelay: .milliseconds(1), session: server.session).run()
+        #expect(result.status == .error)
+        #expect(result.accuracyPercent == nil)
+        #expect(result.harnessErrors.first?.contains("JSON nested beyond the supported limit") == true)
+        #expect(server.requests.map(\.method) == ["GET", "POST"])
+    }
+
     @Test("A stalled request is retried, then reported as a harness error")
     func timeouts() async throws {
         let tasks = try Array(GoldenTask.bundled().filter { $0.id == "identify_person" })

@@ -32,6 +32,10 @@ public struct SpeedTest: Sendable {
     private let endpoint: Endpoint
     private let session: URLSession
 
+    private enum StreamError: Error {
+        case reportedByServer
+    }
+
     /// - Parameter endpoint: the server (`http://127.0.0.1:8080`) or its `/v1` root.
     public init(
         endpoint: URL,
@@ -62,10 +66,11 @@ public struct SpeedTest: Sendable {
 
     /// Runs the warmup iterations, whose results are discarded, then the measured ones, and
     /// pools the measured requests. Throws `SpeedTestError.noUsableSamples` when no measured
-    /// request produced a first token, and `CancellationError` when the task is cancelled.
+    /// request produced a usable sample, `SpeedTestError.modelNotServed` when the model
+    /// listing omits the requested ID, and `CancellationError` when the task is cancelled.
     public func run(progress: Progress? = nil) async throws -> SpeedResult {
         let factory = SpeedPromptFactory(seed: seed)
-        let extraBody = await vLLMFields(factory: factory)
+        let extraBody = try await requestFields(factory: factory)
         let warmupRequests = min(2, prompts)
         let total = warmupRequests * warmupIterations + prompts * iterations
         var finished = 0
@@ -153,8 +158,12 @@ public struct SpeedTest: Sendable {
         var usageTokens: Int?
         var promptTokens: Int?
         var line: [UInt8] = []
-        func handle(_ raw: [UInt8]) {
+        func handle(_ raw: [UInt8]) throws {
             let chunk = Self.parse(raw)
+            if chunk.hasError {
+                bytes.task.cancel()
+                throw StreamError.reportedByServer
+            }
             usageTokens = chunk.completionTokens ?? usageTokens
             promptTokens = chunk.promptTokens ?? promptTokens
             if chunk.hasContent {
@@ -164,14 +173,14 @@ public struct SpeedTest: Sendable {
         // aiohttp yields the body line by line, split on "\n" only.
         for try await byte in bytes {
             if byte == UInt8(ascii: "\n") {
-                handle(line)
+                try handle(line)
                 line.removeAll(keepingCapacity: true)
             } else {
                 line.append(byte)
             }
         }
         if !line.isEmpty {
-            handle(line)
+            try handle(line)
         }
         let end = clock.now
 
@@ -189,13 +198,15 @@ public struct SpeedTest: Sendable {
         )
     }
 
-    /// One server-sent-events line: whether it carries generated text (content or a
-    /// reasoning channel), and the token counts of a usage chunk.
-    static func parse(_ raw: [UInt8]) -> (hasContent: Bool, completionTokens: Int?, promptTokens: Int?) {
+    /// One server-sent-events line carrying generated text, usage counts, or a server error.
+    private static func parse(_ raw: [UInt8]) -> (hasContent: Bool, completionTokens: Int?, promptTokens: Int?, hasError: Bool) {
         let line = String(decoding: raw, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard line.hasPrefix("data: "), line != "data: [DONE]",
-              let data = try? JSONSerialization.jsonObject(with: Data(line.dropFirst(6).utf8)) as? [String: Any] else {
-            return (false, nil, nil)
+        guard line.hasPrefix("data:"), line != "data: [DONE]", line != "data:[DONE]",
+              let data = try? JSONSerialization.jsonObject(with: Data(line.dropFirst(5).utf8)) as? [String: Any] else {
+            return (false, nil, nil, false)
+        }
+        if data["error"] is [String: Any] || data["error"] is String {
+            return (false, nil, nil, true)
         }
         var hasContent = false
         if let choice = (data["choices"] as? [Any])?.first as? [String: Any] {
@@ -205,22 +216,40 @@ public struct SpeedTest: Sendable {
             }
         }
         let usage = data["usage"] as? [String: Any] ?? [:]
-        return (hasContent, integer(usage["completion_tokens"]), integer(usage["prompt_tokens"]))
+        return (hasContent, integer(usage["completion_tokens"]), integer(usage["prompt_tokens"]), false)
     }
 
-    /// vLLM-only request fields, sent only when every served model is owned by vLLM.
-    private func vLLMFields(factory: SpeedPromptFactory) async -> [String: SendableJSON] {
-        guard let models = try? await endpoint.servedModels(session: session),
-              !models.isEmpty, models.allSatisfy({ $0.ownedBy?.lowercased() == "vllm" }) else {
+    /// Validate the requested model when the listing is readable. Add vLLM-only request
+    /// fields only when every served model is owned by vLLM.
+    private func requestFields(factory: SpeedPromptFactory) async throws -> [String: SendableJSON] {
+        let models: [Endpoint.ServedModel]
+        do {
+            models = try await endpoint.servedModels(session: session)
+        } catch let error as Endpoint.ResponseTooLarge {
+            throw error
+        } catch {
+            if error is CancellationError || Task.isCancelled {
+                throw CancellationError()
+            }
+            return [:]
+        }
+        try Task.checkCancellation()
+        guard models.contains(where: { $0.id.utf8.elementsEqual(modelID.utf8) }) else {
+            throw SpeedTestError.modelNotServed(modelID)
+        }
+        guard models.allSatisfy({ $0.ownedBy?.lowercased() == "vllm" }) else {
             return [:]
         }
         return ["cache_salt": .string("\(factory.salt).\(factory.call)"), "skip_special_tokens": .bool(false)]
     }
 
-    /// The reason upstream records for a failed request.
+    /// A stable reason for a failed request, without the server's error message.
     static func failureReason(_ error: Error) -> String {
         if let error = error as? Endpoint.HTTPStatusError {
             return "http_\(error.status)"
+        }
+        if error is StreamError {
+            return "stream_error"
         }
         if let error = error as? URLError, error.code == .timedOut {
             return "timeout"

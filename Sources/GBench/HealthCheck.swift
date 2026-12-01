@@ -139,6 +139,8 @@ public struct HealthCheck: Sendable {
         let served: [String]
         do {
             served = try await endpoint.servedModels(session: session).map(\.id)
+        } catch is Endpoint.ResponseTooLarge {
+            return .failure(HarnessError("Endpoint \(endpoint.base)/models returned more than \(Endpoint.maximumJSONResponseBytes) bytes"))
         } catch {
             return .success((modelID, "configured (listing failed: could not list the served models at \(endpoint.base)/models)"))
         }
@@ -198,13 +200,31 @@ public struct HealthCheck: Sendable {
         }
         let request = try endpoint.request("/chat/completions", json: body, timeout: timeout)
         let data = try await requestJSON(request)
+        let url = request.url!.absoluteString
         guard let choice = data["choices"]?.array?.first else {
-            throw HarnessError("\(request.url!.absoluteString) returned no choices")
+            throw HarnessError("\(url) returned no choices")
         }
-        let message = choice["message"]?.object ?? [:]
+        guard let message = choice["message"]?.object else {
+            throw HarnessError("\(url) returned a choice without a message object")
+        }
+        let content: String
+        switch message["content"] {
+        case .none, .some(.null): content = ""
+        case let .some(.string(text)): content = text
+        default: throw HarnessError("\(url) returned non-text message content")
+        }
+        let toolCalls = message["tool_calls"]
+        switch toolCalls {
+        case .none, .some(.null): break
+        case let .some(.array(calls)) where calls.allSatisfy({ call in
+            guard let fields = call.object else { return false }
+            return fields["function"].map { $0.object != nil } ?? true
+        }): break
+        default: throw HarnessError("\(url) returned malformed tool_calls")
+        }
         return Reply(
-            content: message["content"]?.string ?? "",
-            toolCalls: ToolCall.parse(message["tool_calls"]),
+            content: content,
+            toolCalls: ToolCall.parse(toolCalls),
             servedModel: data["model"]?.string ?? ""
         )
     }
@@ -236,7 +256,8 @@ public struct HealthCheck: Sendable {
         var lastError = ""
         for attempt in 1...max(1, maxAttempts) {
             do {
-                let (data, response) = try await session.data(for: request)
+                let (bytes, response) = try await session.bytes(for: request)
+                defer { bytes.task.cancel() }
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 if status >= 400 {
                     lastError = "HTTP \(status)"
@@ -244,13 +265,20 @@ public struct HealthCheck: Sendable {
                         throw HarnessError("HTTP \(status) from \(url): \(HTTPURLResponse.localizedString(forStatusCode: status))")
                     }
                 } else {
-                    guard let text = String(data: data, encoding: .utf8), let json = try? JSONValue.parse(text) else {
+                    let data = try await Endpoint.boundedData(from: bytes, response: response)
+                    guard let text = String(data: data, encoding: .utf8) else {
                         throw HarnessError("Endpoint \(url) returned non-JSON")
                     }
-                    return json
+                    return try JSONValue.parse(text)
                 }
             } catch let error as HarnessError {
                 throw error
+            } catch is Endpoint.ResponseTooLarge {
+                throw HarnessError("Endpoint \(url) returned more than \(Endpoint.maximumJSONResponseBytes) bytes")
+            } catch is JSONValue.NestingLimitError {
+                throw HarnessError("Endpoint \(url) returned JSON nested beyond the supported limit")
+            } catch is JSONValue.ParseError {
+                throw HarnessError("Endpoint \(url) returned non-JSON")
             } catch {
                 if Task.isCancelled || error is CancellationError {
                     throw CancellationError()

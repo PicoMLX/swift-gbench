@@ -74,6 +74,30 @@ struct GoldenScoringTests {
         #expect(Self.cases.count == 113)
         #expect(Self.synthetic.count == 43)
     }
+
+    @Test("A reply whose JSON exceeds the nesting limit is a harness error")
+    func nestedJSONReply() throws {
+        let task = try #require(GoldenTask.bundled().first { $0.id == "structured_json" })
+        let expectedAnswer = try #require(task.golden["canonical_answer"]?.string)
+        let depth = JSONValue.maximumNestingDepth + 1
+        let extraJSON = String(repeating: "[", count: depth) + "0" + String(repeating: "]", count: depth)
+        let result = GoldenScoring.evaluate(task, content: "\(expectedAnswer)\n\(extraJSON)", toolCalls: [],
+                                            templateTokens: nil)
+        #expect(result.status == .error)
+    }
+
+    @Test("A tool call whose JSON arguments exceed the nesting limit is a harness error")
+    func nestedToolCallArguments() throws {
+        let task = try #require(GoldenTask.bundled().first { $0.id == "tool_call_minimal" })
+        let depth = JSONValue.maximumNestingDepth
+        let nestedValue = String(repeating: "[", count: depth) + "0" + String(repeating: "]", count: depth)
+        let calls = ToolCall.parse(.array([.object(["function": .object([
+            "name": .string("get_current_time"),
+            "arguments": .string(#"{"nested":"# + nestedValue + "}"),
+        ])])]))
+        let result = GoldenScoring.evaluate(task, content: "", toolCalls: calls, templateTokens: nil)
+        #expect(result.status == .error)
+    }
 }
 
 @Suite("Python-compatible JSON")
@@ -97,9 +121,21 @@ struct JSONValueTests {
         let (value, end) = try JSONValue.rawDecode(scalars, at: 1)
         #expect(value["a"]?["b"]?.pythonEquals(.integer(1)) == true)
         #expect(end == 16)
-        #expect(GoldenScoring.lastJSONValue(in: "a [1] b {\"c\": 2} d")?["c"]?.pythonEquals(.integer(2)) == true)
-        #expect(GoldenScoring.lastJSONValue(in: "{\"c\": [1, 2]}")?["c"] != nil)
-        #expect(GoldenScoring.lastJSONValue(in: "no json") == nil)
+        #expect(try GoldenScoring.lastJSONValue(in: "a [1] b {\"c\": 2} d")?["c"]?.pythonEquals(.integer(2)) == true)
+        #expect(try GoldenScoring.lastJSONValue(in: "{\"c\": [1, 2]}")?["c"] != nil)
+        #expect(try GoldenScoring.lastJSONValue(in: "no json") == nil)
+    }
+
+    @Test("JSON containers can nest up to the supported limit")
+    func nestingLimit() throws {
+        for (opening, closing) in [("[", "]"), (#"{"nested":"#, "}")] {
+            let depth = JSONValue.maximumNestingDepth
+            let supported = String(repeating: opening, count: depth) + "0" + String(repeating: closing, count: depth)
+            _ = try JSONValue.parse(supported)
+            #expect(throws: JSONValue.NestingLimitError.self) {
+                try JSONValue.parse(opening + supported + closing)
+            }
+        }
     }
 
     @Test("Equality is Python's ==")
