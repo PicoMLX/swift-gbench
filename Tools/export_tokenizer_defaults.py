@@ -20,7 +20,7 @@ from pathlib import Path
 import pkgutil
 
 import transformers.models
-from transformers.models.auto.tokenization_auto import TOKENIZER_MAPPING_NAMES
+from transformers.models.auto.tokenization_auto import TOKENIZER_MAPPING_NAMES, tokenizer_class_from_name
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "Sources/GBench/TokenizerClassDefaults.swift"
@@ -73,6 +73,10 @@ def main() -> None:
     with_defaults = set(named_defaults) | set(extra_defaults)
     model_types = {model_type: name for model_type, name in sorted(TOKENIZER_MAPPING_NAMES.items())
                    if isinstance(name, str) and name in with_defaults}
+    # A `Fast` name in tokenizer_config.json usually resolves to the class without the suffix;
+    # these few resolve to a class that keeps it.
+    keeps_fast = sorted(name for name in with_defaults if name.endswith("Fast")
+                        and getattr(tokenizer_class_from_name(name), "__name__", None) == name)
 
     version = importlib.metadata.version("transformers")
     lines = [
@@ -92,13 +96,16 @@ def main() -> None:
     for name in sorted(extra_defaults):
         tokens = ", ".join(swift_string(token) for token in extra_defaults[name])
         lines.append(f"        {swift_string(name)}: [{tokens}],")
+    lines += ["    ]", "", "    /// Class names that keep their `Fast` suffix when `tokenizer_config.json` names them.",
+              "    static let classesKeepingFastName: Set<String> = ["]
+    lines += [f"        {swift_string(name)}," for name in keeps_fast]
     lines += ["    ]", "", "    static let classByModelType: [String: String] = ["]
     for model_type, name in model_types.items():
         lines.append(f"        {swift_string(model_type)}: {swift_string(name)},")
     lines += ["    ]", "}", ""]
     OUTPUT.write_text("\n".join(lines), encoding="utf-8")
     print(f"{len(named_defaults)} classes with named defaults, {len(extra_defaults)} with extra tokens, "
-          f"{len(model_types)} model types -> {OUTPUT.relative_to(ROOT)}")
+          f"{len(keeps_fast)} keeping Fast names, {len(model_types)} model types -> {OUTPUT.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

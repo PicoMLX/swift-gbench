@@ -82,7 +82,7 @@ public struct BenchmarkTokenizer: Sendable {
             for (key, value) in specialTokensMap {
                 if key == "extra_special_tokens", let list = value as? [Any] {
                     var existing = (kwargs[key] as? [Any] ?? []).compactMap(tokenString)
-                    for token in list.compactMap(tokenString) where !existing.contains(token) {
+                    for token in list.compactMap(tokenString) where !existing.contains(where: { $0.codePoints == token.codePoints }) {
                         existing.append(token)
                     }
                     kwargs[key] = existing
@@ -117,17 +117,22 @@ public struct BenchmarkTokenizer: Sendable {
             }
         }
 
-        var seen = Set<String>()
-        return (named + extras).filter { seen.insert($0).inserted }
+        var seen = Set<[UInt32]>()
+        return (named + extras).filter { seen.insert($0.codePoints).inserted }
     }
 
     /// The transformers class `AutoTokenizer` picks: `tokenizer_class` from the tokenizer
-    /// config (a `Fast` suffix names the same class in transformers 5), else from the model's
-    /// `config.json`, else the class mapped to its `model_type`. Remote code is never run.
+    /// config (a `Fast` suffix names the same class in transformers 5, except for the few
+    /// classes in `classesKeepingFastName`), else from the model's `config.json` (where the
+    /// suffix is always dropped), else the class mapped to its `model_type`. Remote code is
+    /// never run.
     static func tokenizerClass(config: [String: Any], modelConfig: [String: Any]?) -> String? {
-        let named = (config["tokenizer_class"] as? String) ?? (modelConfig?["tokenizer_class"] as? String)
-        if let named {
-            return named.hasSuffix("Fast") ? String(named.dropLast(4)) : named
+        if let named = config["tokenizer_class"] as? String {
+            return named.hasSuffix("Fast") && !TokenizerClassDefaults.classesKeepingFastName.contains(named)
+                ? String(named.dropLast(4)) : named
+        }
+        if let named = modelConfig?["tokenizer_class"] as? String {
+            return named.hasSuffix("Fast") && !named.contains("PreTrainedTokenizerFast") ? String(named.dropLast(4)) : named
         }
         return (modelConfig?["model_type"] as? String).flatMap { TokenizerClassDefaults.classByModelType[$0] }
     }

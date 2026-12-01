@@ -31,14 +31,18 @@ public struct ChatTemplateTokens: Equatable, Sendable {
     /// Every special token, plus every added token that occurs in the template text.
     public init(specialTokens: [String], addedTokens: [String], chatTemplates: [String]) {
         let templateText = chatTemplates.joined(separator: "\n")
-        var candidates = Set(specialTokens)
+        // Keyed by code points: Python's set keeps canonically equivalent spellings apart.
+        var candidates: [[UInt32]: String] = [:]
+        for token in specialTokens {
+            candidates[token.codePoints] = token
+        }
         for token in addedTokens where !token.isEmpty && templateText.range(of: token, options: .literal) != nil {
-            candidates.insert(token)
+            candidates[token.codePoints] = token
         }
 
         var tokens: [String] = []
         var excluded: [Exclusion] = []
-        for token in candidates.sorted(by: Self.scalarOrder) {
+        for token in candidates.values.sorted(by: Self.scalarOrder) {
             let core = Self.pythonStrip(token)
             if core.isEmpty {
                 excluded.append(Exclusion(token: token, reason: "whitespace only"))
@@ -88,5 +92,12 @@ public struct ChatTemplateTokens: Equatable, Sendable {
         default:
             return scalar.properties.numericType != nil
         }
+    }
+}
+
+extension String {
+    /// The string's Unicode scalar values: what Python compares and hashes for `str`.
+    var codePoints: [UInt32] {
+        unicodeScalars.map(\.value)
     }
 }

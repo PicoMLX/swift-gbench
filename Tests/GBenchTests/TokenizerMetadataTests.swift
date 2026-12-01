@@ -60,6 +60,29 @@ struct TokenizerMetadataTests {
         #expect(Set(tokens) == ["<start>", "<eos>", "<unk>", "<mask>"])
     }
 
+    @Test("Special tokens that differ only in Unicode composition are both special")
+    func codePointDistinctSpecialTokens() {
+        let tokens = BenchmarkTokenizer.specialTokens(
+            config: ["bos_token": "<\u{E9}>", "eos_token": "<e\u{301}>", "extra_special_tokens": ["<\u{E9}>", "<e\u{301}>", "<x>"]],
+            specialTokensMap: nil,
+            tokenizerClass: nil
+        )
+        #expect(tokens.count == 3)
+    }
+
+    @Test("A few Fast class names keep their suffix, with their own defaults")
+    func fastOnlyClasses() {
+        // transformers resolves CpmTokenizerFast to itself, and GemmaTokenizerFast to GemmaTokenizer.
+        #expect(BenchmarkTokenizer.tokenizerClass(config: ["tokenizer_class": "CpmTokenizerFast"], modelConfig: nil) == "CpmTokenizerFast")
+        #expect(BenchmarkTokenizer.tokenizerClass(config: ["tokenizer_class": "RobertaTokenizerFast"], modelConfig: nil) == "RobertaTokenizerFast")
+        #expect(BenchmarkTokenizer.tokenizerClass(config: ["tokenizer_class": "BertTokenizerFast"], modelConfig: nil) == "BertTokenizer")
+        // A config.json tokenizer_class always drops the suffix (AutoTokenizer's second branch).
+        #expect(BenchmarkTokenizer.tokenizerClass(config: [:], modelConfig: ["tokenizer_class": "CpmTokenizerFast"]) == "CpmTokenizer")
+        let tokens = BenchmarkTokenizer.specialTokens(config: ["added_tokens_decoder": [:] as [String: Any]], specialTokensMap: nil,
+                                                      tokenizerClass: BenchmarkTokenizer.tokenizerClass(config: ["tokenizer_class": "CpmTokenizerFast"], modelConfig: nil))
+        #expect(Set(tokens).isSuperset(of: ["<s>", "</s>", "<unk>", "<sep>", "<pad>", "<cls>", "<mask>", "<eop>", "<eod>"]))
+    }
+
     @Test("The class comes from tokenizer_class, else the model's config.json")
     func tokenizerClass() {
         #expect(BenchmarkTokenizer.tokenizerClass(config: ["tokenizer_class": "GemmaTokenizerFast"], modelConfig: nil) == "GemmaTokenizer")

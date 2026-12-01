@@ -49,4 +49,11 @@ struct ChatTemplateTokensTests {
         let leak = ChatTemplateTokens(specialTokens: [], addedTokens: [decomposed], chatTemplates: [composed])
         #expect(leak.tokens.isEmpty)
     }
+
+    @Test("Canonically equivalent tokens stay separate, as Python's set keeps both")
+    func codePointDistinctTokens() {
+        // Python: chat_template_tokens keeps both spellings, in code-point order.
+        let leak = ChatTemplateTokens(specialTokens: ["<\u{E9}>", "<e\u{301}>"], addedTokens: ["<e\u{301}>"], chatTemplates: ["<e\u{301}>"])
+        #expect(leak.tokens.map { Array($0.unicodeScalars) } == [Array("<e\u{301}>".unicodeScalars), Array("<\u{E9}>".unicodeScalars)])
+    }
 }

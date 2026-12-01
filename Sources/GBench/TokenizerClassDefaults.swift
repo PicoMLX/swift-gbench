@@ -110,6 +110,15 @@ enum TokenizerClassDefaults {
         "XLMTokenizer": ["<special0>", "<special1>", "<special2>", "<special3>", "<special4>", "<special5>", "<special6>", "<special7>", "<special8>", "<special9>"],
     ]
 
+    /// Class names that keep their `Fast` suffix when `tokenizer_config.json` names them.
+    static let classesKeepingFastName: Set<String> = [
+        "CpmTokenizerFast",
+        "DPRContextEncoderTokenizerFast",
+        "DPRQuestionEncoderTokenizerFast",
+        "DPRReaderTokenizerFast",
+        "RobertaTokenizerFast",
+    ]
+
     static let classByModelType: [String: String] = [
         "aimv2": "CLIPTokenizer",
         "albert": "AlbertTokenizer",
