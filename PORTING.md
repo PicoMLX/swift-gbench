@@ -20,6 +20,7 @@ it, and the parity tests must pass before a change lands.
 | `gbench/analysis/statistics.py`: `summarize_latency_metric` (mean, p50, p99) | `SpeedResult.swift`, `Statistics.swift` | `d3e4283` |
 | `gbench/utils/endpoint.py`: `normalize_endpoint`, `list_served_models`; `endpoint_auth_headers` | `Endpoint.swift` | `d3e4283` |
 | `gbench/runners/golden.py`: `evaluate_task_response`, the `_match_*` scorers, `_normalize`, `_extract_answer`, `_extract_json_value`, `_parse_tool_calls`, `_argument_equal`, `_tool_call_matches`, `_verdict` | `GoldenScoring.swift` | `d3e4283`, `SCORING_VERSION` 4 |
+| `gbench/runners/golden.py`: `run`, `_query_remote_endpoint`, `_format_messages` (text), `_request_json`, `_resolve_model_id`, `_template_leak_tokens`; `gbench/core/config.py`: `match_served_model` (with `--served-model-id`) | `HealthCheck.swift` | `d3e4283` |
 | Python `json.loads`, `JSONDecoder.raw_decode` and `==` on decoded values | `JSONValue.swift` | Python 3.12 |
 | `gbench/golden_dataset/*.json`: the 13 text cases that don't execute code | `Resources/GoldenSet` (unmodified) | `d3e4283` |
 | transformers `AutoTokenizer`: `all_special_tokens`, `get_added_vocab`, chat template loading | `BenchmarkTokenizer.swift` | 5.15.1 |
@@ -57,6 +58,13 @@ it, and the parity tests must pass before a change lands.
 - **JSON object keys** compare with Swift's string equality (canonical equivalence), values
   with Python's `==` (code points). A lone `\uD800`-style surrogate, which Python keeps,
   becomes U+FFFD.
+- **The health check always names its model** (gBench's `--served-model-id`, as Pico passes it):
+  the endpoint must list it, or the run is a harness error; an unreadable listing falls back
+  to the given ID. Upstream's candidate matching for runs without that flag isn't ported.
+- **The leak check takes a loaded tokenizer.** Upstream loads it by repository or folder name;
+  here the caller passes `BenchmarkTokenizer`, or nil, which makes the leak-checking cases
+  harness errors as upstream's failed load does. Harness error messages are the port's own.
+- **Cases with media** are harness errors; the bundled cases have none.
 - **Not ported:** `random_token_prompt` and `decode_to_target_len` (only used against a local
   vLLM server), multimodal payloads, and `template_literal_delimiters` (only used when gBench
   launches the server with its own `--chat-template`).
