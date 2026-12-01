@@ -13,6 +13,8 @@ public indirect enum JSONValue: Sendable {
     case null
     case bool(Bool)
     case integer(Int)
+    /// An integer outside `Int`'s range, as its JSON digits. Python keeps it exact.
+    case bigInteger(String)
     case float(Double)
     case string(String)
     case array([JSONValue])
@@ -53,14 +55,23 @@ public indirect enum JSONValue: Sendable {
         case let (.object(a), .object(b)):
             return a.count == b.count && a.allSatisfy { key, value in b[key].map(value.pythonEquals) ?? false }
         default:
-            switch (numeric, other.numeric) {
-            case let (.integer(a)?, .integer(b)?):
-                return a == b
-            case let (a?, b?):
-                return a.double == b.double
-            default:
+            guard let a = numeric, let b = other.numeric else {
                 return false
             }
+            return Self.numbersEqual(a, b)
+        }
+    }
+
+    /// Python compares an integer and a float exactly: the float must be that whole number.
+    private static func numbersEqual(_ a: Number, _ b: Number) -> Bool {
+        switch (a, b) {
+        case let (.integer(x), .integer(y)): x == y
+        case let (.big(x), .big(y)): x == y
+        case let (.float(x), .float(y)): x == y
+        case let (.integer(x), .float(y)), let (.float(y), .integer(x)): Int(exactly: y) == x
+        case let (.big(x), .float(y)), let (.float(y), .big(x)):
+            y.isFinite && y.rounded(.towardZero) == y && String(format: "%.0f", y) == x
+        case (.integer, .big), (.big, .integer): false
         }
     }
 
@@ -70,6 +81,7 @@ public indirect enum JSONValue: Sendable {
         case .null: false
         case let .bool(value): value
         case let .integer(value): value != 0
+        case .bigInteger: true
         case let .float(value): value != 0
         case let .string(value): !value.isEmpty
         case let .array(value): !value.isEmpty
@@ -111,6 +123,7 @@ public indirect enum JSONValue: Sendable {
         case .null: NSNull()
         case let .bool(value): value
         case let .integer(value): value
+        case let .bigInteger(value): NSDecimalNumber(string: value)
         case let .float(value): value
         case let .string(value): value
         case let .array(value): value.map(\.foundationObject)
@@ -144,14 +157,8 @@ public indirect enum JSONValue: Sendable {
 
     private enum Number {
         case integer(Int)
+        case big(String)
         case float(Double)
-
-        var double: Double {
-            switch self {
-            case let .integer(value): Double(value)
-            case let .float(value): value
-            }
-        }
     }
 
     /// Booleans are integers in Python.
@@ -159,6 +166,7 @@ public indirect enum JSONValue: Sendable {
         switch self {
         case let .bool(value): .integer(value ? 1 : 0)
         case let .integer(value): .integer(value)
+        case let .bigInteger(value): .big(value)
         case let .float(value): .float(value)
         default: nil
         }
@@ -322,6 +330,7 @@ public indirect enum JSONValue: Sendable {
 
         private mutating func hex4() throws -> UInt32 {
             guard index + 4 <= scalars.count,
+                  scalars[index..<index + 4].allSatisfy({ $0.properties.isASCIIHexDigit }),
                   let value = UInt32(String(String.UnicodeScalarView(scalars[index..<index + 4])), radix: 16) else {
                 throw ParseError()
             }
@@ -371,8 +380,8 @@ public indirect enum JSONValue: Sendable {
                 }
             }
             let text = String(String.UnicodeScalarView(scalars[start..<index]))
-            if !isFloat, let integer = Int(text) {
-                return .integer(integer)
+            if !isFloat {
+                return Int(text).map(JSONValue.integer) ?? .bigInteger(text)
             }
             guard let double = Double(text) else {
                 throw ParseError()

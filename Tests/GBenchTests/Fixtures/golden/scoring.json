@@ -631,6 +631,32 @@
   },
   {
    "taskID": "math_canonical",
+   "content": "answer: 42️⃣",
+   "toolCalls": null,
+   "templateTokens": [
+    "<|im_end|>",
+    "<|im_start|>",
+    "<start_of_turn>",
+    "<tool_call>"
+   ],
+   "status": "passed",
+   "details": "Extracted answer '42' matches"
+  },
+  {
+   "taskID": "math_canonical",
+   "content": "answer: 4⃣2",
+   "toolCalls": null,
+   "templateTokens": [
+    "<|im_end|>",
+    "<|im_start|>",
+    "<start_of_turn>",
+    "<tool_call>"
+   ],
+   "status": "failed",
+   "details": "Extracted '4', expected '42'"
+  },
+  {
+   "taskID": "math_canonical",
    "content": "",
    "toolCalls": null,
    "templateTokens": [
@@ -1018,6 +1044,32 @@
    ],
    "status": "failed",
    "details": "JSON mismatch. Got {\"code\": 200, \"status\": \"Success\"}, expected {\"code\": 200, \"status\": \"success\"}"
+  },
+  {
+   "taskID": "structured_json",
+   "content": "{\"status\": \"succ\\u+065ss\", \"code\": 200}",
+   "toolCalls": null,
+   "templateTokens": [
+    "<|im_end|>",
+    "<|im_start|>",
+    "<start_of_turn>",
+    "<tool_call>"
+   ],
+   "status": "failed",
+   "details": "Response contained no parseable JSON value"
+  },
+  {
+   "taskID": "structured_json",
+   "content": "{\"status\": \"succ\\u0065ss\", \"code\": 200}",
+   "toolCalls": null,
+   "templateTokens": [
+    "<|im_end|>",
+    "<|im_start|>",
+    "<start_of_turn>",
+    "<tool_call>"
+   ],
+   "status": "passed",
+   "details": "JSON matches canonical: {\"status\": \"success\", \"code\": 200}"
   },
   {
    "taskID": "structured_json",
@@ -2195,6 +2247,150 @@
    ],
    "status": "error",
    "details": "regex requires 'regex_patterns'"
+  },
+  {
+   "task": {
+    "id": "json_big_integer",
+    "golden_truth": {
+     "match_type": "json_exact",
+     "canonical_answer": "[9007199254740993]"
+    }
+   },
+   "content": "[9007199254740993]",
+   "templateTokens": [
+    "<|im_end|>",
+    "<|im_start|>",
+    "<start_of_turn>",
+    "<tool_call>"
+   ],
+   "status": "passed",
+   "details": "JSON matches canonical: [9007199254740993]"
+  },
+  {
+   "task": {
+    "id": "json_big_integer",
+    "golden_truth": {
+     "match_type": "json_exact",
+     "canonical_answer": "[9007199254740993]"
+    }
+   },
+   "content": "[9007199254740992.0]",
+   "templateTokens": [
+    "<|im_end|>",
+    "<|im_start|>",
+    "<start_of_turn>",
+    "<tool_call>"
+   ],
+   "status": "failed",
+   "details": "JSON mismatch. Got [9007199254740992.0], expected [9007199254740993]"
+  },
+  {
+   "task": {
+    "id": "json_big_integer",
+    "golden_truth": {
+     "match_type": "json_exact",
+     "canonical_answer": "[9007199254740993]"
+    }
+   },
+   "content": "[9007199254740992]",
+   "templateTokens": [
+    "<|im_end|>",
+    "<|im_start|>",
+    "<start_of_turn>",
+    "<tool_call>"
+   ],
+   "status": "failed",
+   "details": "JSON mismatch. Got [9007199254740992], expected [9007199254740993]"
+  },
+  {
+   "task": {
+    "id": "json_big_integer",
+    "golden_truth": {
+     "match_type": "json_exact",
+     "canonical_answer": "[9007199254740993]"
+    }
+   },
+   "content": "[9007199254740993.0]",
+   "templateTokens": [
+    "<|im_end|>",
+    "<|im_start|>",
+    "<start_of_turn>",
+    "<tool_call>"
+   ],
+   "status": "failed",
+   "details": "JSON mismatch. Got [9007199254740992.0], expected [9007199254740993]"
+  },
+  {
+   "task": {
+    "id": "json_beyond_int64",
+    "golden_truth": {
+     "match_type": "json_exact",
+     "canonical_answer": "[9223372036854775808]"
+    }
+   },
+   "content": "[9223372036854775808]",
+   "templateTokens": [
+    "<|im_end|>",
+    "<|im_start|>",
+    "<start_of_turn>",
+    "<tool_call>"
+   ],
+   "status": "passed",
+   "details": "JSON matches canonical: [9223372036854775808]"
+  },
+  {
+   "task": {
+    "id": "json_beyond_int64",
+    "golden_truth": {
+     "match_type": "json_exact",
+     "canonical_answer": "[9223372036854775808]"
+    }
+   },
+   "content": "[9223372036854775809]",
+   "templateTokens": [
+    "<|im_end|>",
+    "<|im_start|>",
+    "<start_of_turn>",
+    "<tool_call>"
+   ],
+   "status": "failed",
+   "details": "JSON mismatch. Got [9223372036854775809], expected [9223372036854775808]"
+  },
+  {
+   "task": {
+    "id": "json_beyond_int64",
+    "golden_truth": {
+     "match_type": "json_exact",
+     "canonical_answer": "[9223372036854775808]"
+    }
+   },
+   "content": "[9.223372036854775808e18]",
+   "templateTokens": [
+    "<|im_end|>",
+    "<|im_start|>",
+    "<start_of_turn>",
+    "<tool_call>"
+   ],
+   "status": "passed",
+   "details": "JSON matches canonical: [9223372036854775808]"
+  },
+  {
+   "task": {
+    "id": "json_beyond_int64",
+    "golden_truth": {
+     "match_type": "json_exact",
+     "canonical_answer": "[9223372036854775808]"
+    }
+   },
+   "content": "[-9223372036854775808]",
+   "templateTokens": [
+    "<|im_end|>",
+    "<|im_start|>",
+    "<start_of_turn>",
+    "<tool_call>"
+   ],
+   "status": "failed",
+   "details": "JSON mismatch. Got [-9223372036854775808], expected [9223372036854775808]"
   },
   {
    "task": {

@@ -33,7 +33,7 @@ struct GoldenScoringTests {
         #expect(Self.fixture["scoringVersion"] as? Int == GoldenScoring.scoringVersion)
     }
 
-    @Test("Every scripted reply to a bundled task gets gBench's verdict", arguments: 0..<109)
+    @Test("Every scripted reply to a bundled task gets gBench's verdict", arguments: 0..<113)
     func taskReplies(index: Int) throws {
         let tasks = Dictionary(uniqueKeysWithValues: try GoldenTask.bundled().map { ($0.id, $0) })
         let testCase = Self.cases[index]
@@ -41,7 +41,7 @@ struct GoldenScoringTests {
         expectVerdict(task: task, testCase: testCase)
     }
 
-    @Test("Malformed cases and the other match types get gBench's verdict", arguments: 0..<35)
+    @Test("Malformed cases and the other match types get gBench's verdict", arguments: 0..<43)
     func syntheticTasks(index: Int) {
         let testCase = Self.synthetic[index]
         expectVerdict(task: GoldenTask(json: JSONValue(foundationObject: testCase["task"]!)), testCase: testCase)
@@ -71,8 +71,8 @@ struct GoldenScoringTests {
 
     @Test("Fixture counts match the parameterized ranges")
     func fixtureSize() {
-        #expect(Self.cases.count == 109)
-        #expect(Self.synthetic.count == 35)
+        #expect(Self.cases.count == 113)
+        #expect(Self.synthetic.count == 43)
     }
 }
 
@@ -112,6 +112,30 @@ struct JSONValueTests {
         #expect(!JSONValue.string("é").pythonEquals(.string("e\u{301}")))
         #expect(JSONValue.object(["a": .integer(1), "b": .null]).pythonEquals(.object(["b": .null, "a": .float(1)])))
         #expect(!JSONValue.array([.integer(1), .integer(2)]).pythonEquals(.array([.integer(2), .integer(1)])))
+    }
+
+    @Test("A \\u escape needs four hexadecimal digits")
+    func unicodeEscapeDigits() throws {
+        // Python's json.loads rejects "\u+065"; UInt32(_:radix:) alone would accept it.
+        #expect(throws: (any Error).self) { try JSONValue.parse(#""succ\u+065ss""#) }
+        #expect(throws: (any Error).self) { try JSONValue.parse(#""\u-041""#) }
+        #expect(try JSONValue.parse(#""succ\u0065ss""#).string == "success")
+    }
+
+    @Test("Integers compare exactly, beyond Double and beyond Int64, as in Python")
+    func exactIntegers() throws {
+        let big = try JSONValue.parse("9007199254740993")
+        #expect(!big.pythonEquals(try JSONValue.parse("9007199254740992.0")))
+        #expect(!big.pythonEquals(try JSONValue.parse("9007199254740992")))
+        #expect(try JSONValue.parse("9007199254740992").pythonEquals(try JSONValue.parse("9007199254740992.0")))
+        let huge = try JSONValue.parse("9223372036854775808")
+        #expect(!huge.pythonEquals(try JSONValue.parse("9223372036854775809")))
+        #expect(huge.pythonEquals(try JSONValue.parse("9.223372036854775808e18")))
+        #expect(!huge.pythonEquals(try JSONValue.parse("-9223372036854775808")))
+        #expect(try JSONValue.parse("-9223372036854775808").pythonEquals(.integer(.min)))
+        #expect(try JSONValue.parse("100").pythonEquals(try JSONValue.parse("1e2")))
+        #expect(!JSONValue.integer(1).pythonEquals(.float(1.5)))
+        #expect(huge.isTruthy)
     }
 
     @Test("Python's round to two places")
