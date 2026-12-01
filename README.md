@@ -1,2 +1,55 @@
 # swift-gbench
-Unofficial Swift port of the gBench Golden Set and serving-speed checks used by Pico AI Server
+
+An unofficial Swift port of the parts of Google DeepMind's
+[gBench](https://github.com/google-deepmind/gbench) that Pico AI Server runs: the text-only
+Golden Set health check and the single-stream serving-speed measurement. It is not affiliated
+with or endorsed by Google, and its results are labelled as coming from this port.
+
+The port follows gBench 0.5.0.post1 (revision `d3e4283`). Every ported file names the upstream
+file it follows, and [PORTING.md](PORTING.md) lists each one with its last synced revision and
+every deliberate difference.
+
+## Status
+
+| Part | State |
+| --- | --- |
+| Tokenizer loading, chat-template leak tokens, serving prompts | Ported, with parity tests |
+| Serving-speed runner (streaming client, metrics, statistics) | Not yet |
+| Golden Set tasks and scorers | Not yet |
+| Golden Set health-check runner | Not yet |
+
+## Requirements
+
+Swift 6.2 tools, macOS 15 or iOS 18. The only dependency is `Tokenizers` from
+[swift-transformers](https://github.com/huggingface/swift-transformers).
+
+## Tests
+
+```bash
+swift test
+```
+
+The parity tests compare this package with what the real Python gBench computed for three
+tokenizers (Qwen 3, Llama 3.2, Gemma 3). The first run downloads those tokenizers from
+huggingface.co at pinned revisions, checks each file's SHA-256 and keeps them in
+`.build/tokenizer-cache` (or `GBENCH_TOKENIZER_CACHE`).
+
+## Updating the fixtures
+
+The fixtures come from Python and are checked in. To record them again, run the tools with an
+interpreter that has gbench and transformers installed, for example Pico Server's prepared
+benchmark runtime:
+
+```bash
+HF_HUB_DISABLE_XET=1 <python> -I Tools/record_fixtures.py
+```
+
+```bash
+<python> -I Tools/export_tokenizer_defaults.py
+```
+
+The second regenerates `Sources/GBench/TokenizerClassDefaults.swift` from transformers.
+
+## License
+
+Apache-2.0, like gBench. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

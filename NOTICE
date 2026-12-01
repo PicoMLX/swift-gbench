@@ -1,0 +1,18 @@
+swift-gbench
+
+This product includes software ported from gbench
+(https://github.com/google-deepmind/gbench), revision
+d3e4283162d6c34353fa933284135d2a7ef3b9fe:
+
+    gbench
+    Copyright 2026 Google LLC
+
+    This product includes software developed at Google LLC, licensed under the
+    Apache License, Version 2.0 (see the LICENSE file).
+
+The ported parts were translated from Python to Swift and changed where
+PORTING.md says so. Each ported Swift file names the gbench file it follows.
+
+Sources/GBench/TokenizerClassDefaults.swift is generated from transformers
+(https://github.com/huggingface/transformers), Copyright The HuggingFace Team,
+licensed under the Apache License, Version 2.0.
