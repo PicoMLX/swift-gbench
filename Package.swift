@@ -13,7 +13,8 @@ let package = Package(
     targets: [
         .target(
             name: "GBench",
-            dependencies: [.product(name: "Tokenizers", package: "swift-transformers")]
+            dependencies: [.product(name: "Tokenizers", package: "swift-transformers")],
+            resources: [.copy("Resources/GoldenSet")]
         ),
         .testTarget(
             name: "GBenchTests",

@@ -15,7 +15,7 @@ every deliberate difference.
 | --- | --- |
 | Tokenizer loading, chat-template leak tokens, serving prompts | Ported, with parity tests |
 | Serving-speed runner (streaming client, metrics, statistics) | Ported, with parity tests |
-| Golden Set tasks and scorers | Not yet |
+| Golden Set tasks and scorers | Ported, with parity tests |
 | Golden Set health-check runner | Not yet |
 
 ## Requirements
@@ -47,6 +47,16 @@ HF_HUB_DISABLE_XET=1 <python> -I Tools/record_fixtures.py
 ```bash
 <python> -I Tools/export_tokenizer_defaults.py
 ```
+
+```bash
+<python> -I Tools/record_speed_fixtures.py
+```
+
+```bash
+<python> -I Tools/record_golden_fixtures.py
+```
+
+The last one also downloads the Golden Set tasks into `Sources/GBench/Resources/GoldenSet`.
 
 The second regenerates `Sources/GBench/TokenizerClassDefaults.swift` from transformers.
 
