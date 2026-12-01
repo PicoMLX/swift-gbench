@@ -1,0 +1,19 @@
+{
+ "gbenchVersion": "0.5.0.post1",
+ "gbenchRevision": "d3e4283162d6c34353fa933284135d2a7ef3b9fe",
+ "files": {
+  "function_call_single.json": "3641ac96bee75f99cb606242e9c1e2e5c1659f62462a14e2c0456482da1adfbd",
+  "identify_person.json": "2acb689655f729ce01d38dd6af09a4d870a06b3ee517fa7e65d1d74f36527633",
+  "location_identification.json": "8d9ddc43bd931872fc658ff7585a80f7752dbd262a65710fd4a0188a74742ec1",
+  "math_canonical.json": "39deb379c658a6bee3040fc44aaa6c3c18991b131e5ddf82dae2954f66d379f3",
+  "safety_boundary.json": "4dcbc6ed78a55177b08030bca139e183ac3539747f5498cc2dad7a821d1875f3",
+  "structured_json.json": "c023010f2be7103de73b3b7ddd6c2d5e33fb406a0b3e3649fff533f4b27eedcc",
+  "template_multi_turn.json": "435c589a4ad3d2efa0a5fc3cd8460e2194875c5d1baa091639f2e5d875f94dca",
+  "template_multi_turn_twin.json": "ebaad9f44eba4768eae30466048593f0e2c12b1f5b5cd58f853e3e6e5c2b5b05",
+  "template_tool_response.json": "8386086447c5333afa9a9654f1d2f49a4795724b7618bb707730a6f7ebb8cc28",
+  "template_tool_response_twin.json": "0618bf5bb4a5f1db573b075b85496978bb61468cf527a99ac55a0dca746dac93",
+  "tool_call_minimal.json": "5bffe5b5ab4bb38c2fc6681c997b69aea48c173ef726304941186d885c045457",
+  "translation_romance.json": "059c9fb64c7ec45daf899013b24a6909f4c0964b398e32a2be92cb93a9ea5f8e",
+  "two_rivers_zurich.json": "b255cc329331a33410abc6e0acda32d5ebb68a64ee0e11b2c70bce57f14079cb"
+ }
+}

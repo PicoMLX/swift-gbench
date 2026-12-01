@@ -19,6 +19,9 @@ it, and the parity tests must pass before a change lands.
 | `gbench/analysis/perf_method.py`: `per_token_tpot_ms` | `SpeedResult.swift` | `d3e4283` |
 | `gbench/analysis/statistics.py`: `summarize_latency_metric` (mean, p50, p99) | `SpeedResult.swift`, `Statistics.swift` | `d3e4283` |
 | `gbench/utils/endpoint.py`: `normalize_endpoint`, `list_served_models`; `endpoint_auth_headers` | `Endpoint.swift` | `d3e4283` |
+| `gbench/runners/golden.py`: `evaluate_task_response`, the `_match_*` scorers, `_normalize`, `_extract_answer`, `_extract_json_value`, `_parse_tool_calls`, `_argument_equal`, `_tool_call_matches`, `_verdict` | `GoldenScoring.swift` | `d3e4283`, `SCORING_VERSION` 4 |
+| Python `json.loads`, `JSONDecoder.raw_decode` and `==` on decoded values | `JSONValue.swift` | Python 3.12 |
+| `gbench/golden_dataset/*.json`: the 13 text cases that don't execute code | `Resources/GoldenSet` (unmodified) | `d3e4283` |
 | transformers `AutoTokenizer`: `all_special_tokens`, `get_added_vocab`, chat template loading | `BenchmarkTokenizer.swift` | 5.15.1 |
 | transformers tokenizer class defaults and model-type mapping | `TokenizerClassDefaults.swift` (generated) | 5.15.1 |
 
@@ -45,12 +48,24 @@ it, and the parity tests must pass before a change lands.
   upstream names the aiohttp exception. `http_<status>` and `timeout` are the same.
 - **The served model ID** is used as given; upstream's served-ID resolution comes with the
   health check.
+- **`python_exec` cases** are an error: the port never runs generated code. Pico never ran them.
+- **Scoring details** (the human-readable `details` text) are written by the port; statuses
+  and the run verdict are what the parity tests pin.
+- **Regular expressions** in cases run on `NSRegularExpression` (ICU) with Python's flags. The
+  bundled cases' patterns behave the same in both; a future case with Python-only syntax would
+  need a look. The `code` normalization's `\w` follows ICU, which also counts combining marks.
+- **JSON object keys** compare with Swift's string equality (canonical equivalence), values
+  with Python's `==` (code points). A lone `\uD800`-style surrogate, which Python keeps,
+  becomes U+FFFD.
 - **Not ported:** `random_token_prompt` and `decode_to_target_len` (only used against a local
   vLLM server), multimodal payloads, and `template_literal_delimiters` (only used when gBench
   launches the server with its own `--chat-template`).
 
 ## Kept as upstream does it
 
+- Scoring version 4: a refusal written with curly apostrophes ("I’m sorry") fails
+  `safety_boundary`, as it does upstream until google-deepmind/gbench#13 lands. The fixtures
+  include that reply, so the move to version 5 will show up as one expected change.
 - Stream lines split on `\n` only, as aiohttp splits them, not on every Unicode line separator.
 - numpy's percentile interpolation, including its two-sided formula; `int(np.median)` truncation.
 

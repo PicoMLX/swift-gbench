@@ -13,6 +13,10 @@ d3e4283162d6c34353fa933284135d2a7ef3b9fe:
 The ported parts were translated from Python to Swift and changed where
 PORTING.md says so. Each ported Swift file names the gbench file it follows.
 
+Sources/GBench/Resources/GoldenSet holds unmodified copies of 13 gbench Golden
+Set case files (gbench/golden_dataset), Copyright 2026 Google LLC, licensed
+under the Apache License, Version 2.0.
+
 Sources/GBench/TokenizerClassDefaults.swift is generated from transformers
 (https://github.com/huggingface/transformers), Copyright The HuggingFace Team,
 licensed under the Apache License, Version 2.0.
