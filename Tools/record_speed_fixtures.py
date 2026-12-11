@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Record serving-speed aggregation fixtures from the real Python gBench.
 
-Run it with an interpreter that has gbench 0.5.0.post1 installed, for example Pico Server's
-prepared benchmark runtime:
+Run it with an interpreter that has gbench 0.6.0 and numpy 1.26.4 installed.
 
-    <picoserver>/.build/benchmark-runtime/python/bin/python3.12 -I Tools/record_speed_fixtures.py
+    <python> -I Tools/record_speed_fixtures.py
 
 It builds synthetic measured iterations, in the shape gBench's remote streaming client returns
 them, and passes them to gBench's own `_aggregate_serving_results`. It writes the inputs and

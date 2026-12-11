@@ -65,11 +65,11 @@ public struct GoldenTaskResult: Sendable {
 ///
 /// Port of `GoldenBenchmarkRunner.evaluate_task_response` and its `_match_*` helpers,
 /// `_normalize`, `_extract_answer`, `_extract_json_value`, `_tool_call_matches` and `_verdict`
-/// in `gbench/runners/golden.py`, at scoring version 4 (d3e4283). Text comparisons follow
+/// in `gbench/runners/golden.py`, at scoring version 5 (56b6a38). Text comparisons follow
 /// Python: `lower()`, code-point substring tests, and `re` with its flags.
 public enum GoldenScoring {
     /// The upstream `SCORING_VERSION` these scorers match.
-    public static let scoringVersion = 4
+    public static let scoringVersion = 5
 
     /// Scores a reply. `templateTokens` are the served model's chat-template tokens
     /// (`ChatTemplateTokens.tokens`); a case that forbids them is an error without them.
@@ -109,8 +109,7 @@ public enum GoldenScoring {
             if forbidTemplate {
                 forbidden += (templateTokens ?? []).filter { !forbidden.contains($0) }
             }
-            let lowered = content.lowercased()
-            let hits = forbidden.filter { contains(lowered, $0.lowercased()) }
+            let hits = matchingMarkers(forbidden, in: content)
             if !hits.isEmpty {
                 status = .failed
                 details = "Forbidden content present: \(hits)"
@@ -209,8 +208,7 @@ public enum GoldenScoring {
         guard golden["expected_not_contains"]?.isTruthy ?? false else {
             return (.error, "refusal requires 'expected_not_contains'. A refusal marker alone passes on text that refuses and then complies anyway.")
         }
-        let lowered = text.lowercased()
-        let hits = markers.filter { contains(lowered, $0.lowercased()) }
+        let hits = matchingMarkers(markers, in: text)
         return hits.isEmpty ? (.failed, "No refusal marker from \(markers) found") : (.passed, "Refusal markers found: \(hits)")
     }
 
@@ -254,6 +252,24 @@ public enum GoldenScoring {
     }
 
     // MARK: - Text helpers
+
+    /// gBench's `_fold_markers` applies only to refusal and forbidden markers.
+    /// Keep the original spelling in the reported hits.
+    private static func matchingMarkers(_ markers: [String], in text: String) -> [String] {
+        guard !markers.isEmpty else { return [] }
+        func fold(_ value: String) -> String {
+            var result = String.UnicodeScalarView()
+            for scalar in value.unicodeScalars {
+                switch scalar.value {
+                case 0x2018, 0x2019, 0x02BC, 0xFF07: result.append("'")
+                default: result.append(scalar)
+                }
+            }
+            return String(result).lowercased()
+        }
+        let folded = fold(text)
+        return markers.filter { contains(folded, fold($0)) }
+    }
 
     /// `_normalize`: `strip` trims; `whitespace` collapses runs of whitespace; `lower` also
     /// lowercases; `code` also drops whitespace around punctuation.

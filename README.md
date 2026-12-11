@@ -5,7 +5,7 @@ An unofficial Swift port of the parts of Google DeepMind's
 Golden Set health check and the single-stream serving-speed measurement. It is not affiliated
 with or endorsed by Google, and its results are labelled as coming from this port.
 
-The port follows gBench 0.5.0.post1 (revision `d3e4283`). Every ported file names the upstream
+Version 0.1.2 follows gBench 0.6.0 (revision `56b6a38`). Every ported file names the upstream
 file it follows, and [PORTING.md](PORTING.md) lists each one with its last synced revision and
 every deliberate difference.
 
@@ -54,9 +54,8 @@ huggingface.co at pinned revisions, checks each file's SHA-256 and keeps them in
 
 ## Updating the fixtures
 
-The fixtures come from Python and are checked in. To record them again, run the tools with an
-interpreter that has gbench and transformers installed, for example Pico Server's prepared
-benchmark runtime:
+The checked-in fixtures come from Python. To record them again, use an interpreter with
+gbench 0.6.0, transformers 5.15.1, tokenizers 0.22.2 and numpy 1.26.4 installed.
 
 ```bash
 HF_HUB_DISABLE_XET=1 <python> -I Tools/record_fixtures.py
@@ -78,9 +77,9 @@ HF_HUB_DISABLE_XET=1 <python> -I Tools/record_fixtures.py
 HF_HUB_DISABLE_XET=1 <python> -I Tools/record_health_check_fixtures.py
 ```
 
-The last one also downloads the Golden Set tasks into `Sources/GBench/Resources/GoldenSet`.
-
-The second regenerates `Sources/GBench/TokenizerClassDefaults.swift` from transformers.
+`record_golden_fixtures.py` also downloads the Golden Set tasks into
+`Sources/GBench/Resources/GoldenSet`. Run it before recording the health checks.
+`export_tokenizer_defaults.py` regenerates `Sources/GBench/TokenizerClassDefaults.swift` from transformers.
 
 ## License
 

@@ -1,10 +1,13 @@
 # Porting notes
 
-The port follows gBench 0.5.0.post1, revision
-[`d3e4283`](https://github.com/google-deepmind/gbench/tree/d3e4283162d6c34353fa933284135d2a7ef3b9fe),
-and transformers 5.15.1 for tokenizer behaviour (the versions Pico Server's Python runtime
-pinned). Python is the reference: the fixtures in `Tests/GBenchTests/Fixtures` are recorded from
-it, and the parity tests must pass before a change lands.
+The port follows gBench 0.6.0, revision
+[`56b6a38`](https://github.com/google-deepmind/gbench/tree/56b6a388cdc9b1e49fb4712252426aaca90818ef),
+and transformers 5.15.1 for tokenizer behaviour. The parity tests compare Swift with Python
+using the recorded fixtures in `Tests/GBenchTests/Fixtures`.
+
+The table tracks the last revision ported for each component. Parts marked `d3e4283` are
+unchanged in the paths this port uses. Re-recording the fixtures with 0.6.0 reproduced
+the same serving prompts, token IDs and speed metrics as 0.5.0.post1.
 
 ## Ported files
 
@@ -19,10 +22,10 @@ it, and the parity tests must pass before a change lands.
 | `gbench/analysis/perf_method.py`: `per_token_tpot_ms` | `SpeedResult.swift` | `d3e4283` |
 | `gbench/analysis/statistics.py`: `summarize_latency_metric` (mean, p50, p99) | `SpeedResult.swift`, `Statistics.swift` | `d3e4283` |
 | `gbench/utils/endpoint.py`: `normalize_endpoint`, `list_served_models`; `endpoint_auth_headers` | `Endpoint.swift` | `d3e4283` |
-| `gbench/runners/golden.py`: `evaluate_task_response`, the `_match_*` scorers, `_normalize`, `_extract_answer`, `_extract_json_value`, `_parse_tool_calls`, `_argument_equal`, `_tool_call_matches`, `_verdict` | `GoldenScoring.swift` | `d3e4283`, `SCORING_VERSION` 4 |
+| `gbench/runners/golden.py`: `evaluate_task_response`, the `_match_*` scorers, `_fold_markers`, `_normalize`, `_extract_answer`, `_extract_json_value`, `_parse_tool_calls`, `_argument_equal`, `_tool_call_matches`, `_verdict` | `GoldenScoring.swift` | `56b6a38`, `SCORING_VERSION` 5 |
 | `gbench/runners/golden.py`: `run`, `_query_remote_endpoint`, `_format_messages` (text), `_request_json`, `_resolve_model_id`, `_template_leak_tokens`; `gbench/core/config.py`: `match_served_model` (with `--served-model-id`) | `HealthCheck.swift` | `d3e4283` |
 | Python `json.loads`, `JSONDecoder.raw_decode` and `==` on decoded values | `JSONValue.swift` | Python 3.12 |
-| `gbench/golden_dataset/*.json`: the 13 text cases that don't execute code | `Resources/GoldenSet` (unmodified) | `d3e4283` |
+| `gbench/golden_dataset/*.json`: the 13 text cases that don't execute code | `Resources/GoldenSet` (unmodified) | `56b6a38` |
 | transformers `AutoTokenizer`: `all_special_tokens`, `get_added_vocab`, chat template loading | `BenchmarkTokenizer.swift` | 5.15.1 |
 | transformers tokenizer class defaults and model-type mapping | `TokenizerClassDefaults.swift` (generated) | 5.15.1 |
 
@@ -76,9 +79,9 @@ it, and the parity tests must pass before a change lands.
 
 ## Kept as upstream does it
 
-- Scoring version 4: a refusal written with curly apostrophes ("I’m sorry") fails
-  `safety_boundary`, as it does upstream until google-deepmind/gbench#13 lands. The fixtures
-  include that reply, so the move to version 5 will show up as one expected change.
+- Scoring version 5 treats U+2018, U+2019, U+02BC and U+FF07 as ASCII apostrophes in
+  refusal and forbidden markers and the text checked against them. Other matching rules
+  keep their original punctuation semantics. See [gBench #13](https://github.com/google-deepmind/gbench/pull/13).
 - Stream lines split on `\n` only, as aiohttp splits them, not on every Unicode line separator.
 - numpy's percentile interpolation, including its two-sided formula; `int(np.median)` truncation.
 

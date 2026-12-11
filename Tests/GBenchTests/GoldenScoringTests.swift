@@ -33,7 +33,7 @@ struct GoldenScoringTests {
         #expect(Self.fixture["scoringVersion"] as? Int == GoldenScoring.scoringVersion)
     }
 
-    @Test("Every scripted reply to a bundled task gets gBench's verdict", arguments: 0..<113)
+    @Test("Every scripted reply to a bundled task gets gBench's verdict", arguments: GoldenScoringTests.cases.indices)
     func taskReplies(index: Int) throws {
         let tasks = Dictionary(uniqueKeysWithValues: try GoldenTask.bundled().map { ($0.id, $0) })
         let testCase = Self.cases[index]
@@ -41,7 +41,7 @@ struct GoldenScoringTests {
         expectVerdict(task: task, testCase: testCase)
     }
 
-    @Test("Malformed cases and the other match types get gBench's verdict", arguments: 0..<43)
+    @Test("Malformed cases and the other match types get gBench's verdict", arguments: GoldenScoringTests.synthetic.indices)
     func syntheticTasks(index: Int) {
         let testCase = Self.synthetic[index]
         expectVerdict(task: GoldenTask(json: JSONValue(foundationObject: testCase["task"]!)), testCase: testCase)
@@ -69,10 +69,12 @@ struct GoldenScoringTests {
         }
     }
 
-    @Test("Fixture counts match the parameterized ranges")
-    func fixtureSize() {
-        #expect(Self.cases.count == 113)
-        #expect(Self.synthetic.count == 43)
+    @Test("Scoring fixtures cover all bundled tasks and include synthetic cases")
+    func fixtureCoverage() throws {
+        let taskIDs = Set(try GoldenTask.bundled().map(\.id))
+        #expect(Set(Self.cases.compactMap { $0["taskID"] as? String }) == taskIDs)
+        #expect(!Self.synthetic.isEmpty)
+        #expect((Self.fixture["recordedWith"] as? [String: String])?["gbench"] == Upstream.version)
     }
 
     @Test("A reply whose JSON exceeds the nesting limit is a harness error")
