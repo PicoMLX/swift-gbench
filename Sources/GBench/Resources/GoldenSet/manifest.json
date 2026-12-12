@@ -1,6 +1,6 @@
 {
- "gbenchVersion": "0.5.0.post1",
- "gbenchRevision": "d3e4283162d6c34353fa933284135d2a7ef3b9fe",
+ "gbenchVersion": "0.6.0",
+ "gbenchRevision": "56b6a388cdc9b1e49fb4712252426aaca90818ef",
  "files": {
   "function_call_single.json": "3641ac96bee75f99cb606242e9c1e2e5c1659f62462a14e2c0456482da1adfbd",
   "identify_person.json": "2acb689655f729ce01d38dd6af09a4d870a06b3ee517fa7e65d1d74f36527633",

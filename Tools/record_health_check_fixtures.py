@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """Record Golden Set health-check run fixtures from the real Python gBench.
 
-Run it with an interpreter that has gbench 0.5.0.post1 and transformers installed, for example
-Pico Server's prepared benchmark runtime:
+Run it with an interpreter that has gbench 0.6.0 and transformers 5.15.1 installed.
 
-    HF_HUB_DISABLE_XET=1 <picoserver>/.build/benchmark-runtime/python/bin/python3.12 -I \
-        Tools/record_health_check_fixtures.py
+    HF_HUB_DISABLE_XET=1 <python> -I Tools/record_health_check_fixtures.py
 
 It runs gBench's own GoldenBenchmarkRunner.run over the bundled cases with urllib replaced by a
 scripted endpoint (no network, no model), for several scenarios: right answers, wrong answers,
